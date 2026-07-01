@@ -1,0 +1,4 @@
+.env
+.claude/
+ollama_data/
+config/

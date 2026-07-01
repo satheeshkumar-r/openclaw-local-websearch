@@ -1,0 +1,21 @@
+use_default_settings: true
+
+server:
+  secret_key: "change-this-to-a-random-secret"
+  limiter: false
+  image_proxy: true
+
+search:
+  safe_search: 0
+  autocomplete: ""
+  default_lang: "en"
+  # JSON format must be enabled for OpenClaw SearXNG integration
+  formats:
+    - html
+    - json
+
+ui:
+  static_use_hash: true
+
+outgoing:
+  request_timeout: 10.0

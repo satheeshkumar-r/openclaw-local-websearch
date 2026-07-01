@@ -1,0 +1,70 @@
+# OpenClaw local AI assistant + web search.
+# Three services: OpenClaw (chat UI), Ollama (local model), SearXNG (web search).
+# See README.md for setup and tuning notes.
+
+name: openclaw-local-websearch
+
+services:
+  # OpenClaw agent — the assistant you chat with in the browser (port 18789).
+  openclaw_runner:
+    container_name: openclaw_env
+    build:
+      context: .
+      dockerfile: Dockerfile
+    environment:
+      OPENCLAW_WORKER_MODE: "true"
+      SEARXNG_URL: http://searxng_service:8080
+      OLLAMA_HOST: http://ollama_service:11434
+      OLLAMA_BASE_URL: http://ollama_service:11434
+      OLLAMA_API_KEY: "ollama"                        # any non-empty value; registers Ollama as a provider
+      OPENCLAW_GATEWAY_TOKEN: "${OPENCLAW_GATEWAY_TOKEN}"  # login token, set in .env (never commit the real value)
+    volumes:
+      - ../../:/app/workspace
+      - openclaw_config:/root/.openclaw               # persist config/token across restarts
+    ports:
+      - "18789:18789"
+    depends_on:
+      - ollama_llm
+      - searxng
+    stdin_open: true
+    tty: true
+
+  # Ollama — runs the local gemma4:e4b model, on the GPU if available.
+  ollama_llm:
+    image: ollama/ollama
+    container_name: ollama_service
+    environment:
+      # Context window. Must fit the whole prompt (~17k-token system prompt +
+      # web-search results + conversation) or search breaks. 65536 is the
+      # practical max for an 8 GB GPU (~1 GB KV cache). Lower for less VRAM/CPU,
+      # do not use the model's full 131072 on 8 GB. See README section 11.
+      OLLAMA_CONTEXT_LENGTH: "65536"
+    # GPU passthrough (NVIDIA). Remove this block on machines without an NVIDIA
+    # GPU or the container won't start — see README section 3.
+    deploy:
+      resources:
+        reservations:
+          devices:
+            - driver: nvidia
+              count: all
+              capabilities: [gpu]
+    volumes:
+      - ollama_data:/root/.ollama                     # persist the downloaded model
+    ports:
+      - "11434:11434"
+
+  # SearXNG — private metasearch engine used for web search.
+  searxng:
+    image: searxng/searxng:latest
+    container_name: searxng_service
+    environment:
+      - SEARXNG_BASE_URL=http://localhost:8080
+    volumes:
+      - ./searxng:/etc/searxng
+    ports:
+      - "8080:8080"
+    restart: unless-stopped
+
+volumes:
+  ollama_data:
+  openclaw_config:
